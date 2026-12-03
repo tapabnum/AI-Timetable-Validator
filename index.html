@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Automatic Timetable Validator</title>
+<style>
+:root{--navy:#123b5d;--blue:#1769aa;--bg:#f3f6fa;--line:#dce4ed;--muted:#64748b;--green:#166534;--red:#991b1b;--amber:#92400e}
+*{box-sizing:border-box}body{font-family:system-ui,Tahoma,sans-serif;background:var(--bg);color:#172536;margin:0}
+header{background:var(--navy);color:white;padding:24px max(18px,calc((100% - 1180px)/2))}
+header h1{margin:0 0 6px;font-size:24px}header p{margin:0;color:#dbeafe;font-size:14px}
+main{max-width:1180px;margin:22px auto;padding:0 16px}.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;margin:14px 0;box-shadow:0 2px 8px #0f172a08}
+h2{font-size:18px;color:#17405f;margin:0 0 12px}.muted{color:var(--muted);font-size:13px;line-height:1.65}
+.files{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.f{border:1px dashed #aab9ca;padding:11px;border-radius:9px;background:#fbfdff}.f b{display:block;margin-bottom:7px;font-size:13px}.f input{width:100%;font-size:12px}
+button{background:var(--blue);color:white;border:0;border-radius:8px;padding:11px 16px;font-weight:700;cursor:pointer;margin:12px 7px 0 0}button:disabled{opacity:.4;cursor:not-allowed}.secondary{background:#e7eef5;color:#234}.status{background:#eef4fa;padding:10px;border-radius:8px;margin-top:10px;font-size:13px}
+.note{background:#fffbeb;border-left:4px solid #d69e2e;padding:12px;font-size:13px;color:#704d10;line-height:1.6}.hidden{display:none}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:9px;margin:14px 0}.stat{background:#f1f5f9;padding:12px 14px;border-radius:9px}.stat strong{display:block;font-size:25px}.stat span{font-size:12px;color:var(--muted)}
+table{border-collapse:collapse;width:100%;font-size:13px;margin-top:10px}td,th{text-align:left;padding:9px;border-bottom:1px solid #e5eaf0;vertical-align:top}th{background:#eff5fa;position:sticky;top:0}.scroll{overflow:auto;max-height:560px}
+.pill{display:inline-block;padding:3px 9px;border-radius:20px;font-weight:700;font-size:12px;white-space:nowrap}.pass{background:#dcfce7;color:var(--green)}.fail{background:#fee2e2;color:var(--red)}.na{background:#fef3c7;color:var(--amber)}.info{background:#dbeafe;color:#1d4ed8}.info{background:#dbeafe;color:#1d4ed8}.info{background:#dbeafe;color:#1d4ed8}.good{color:#15803d}.bad{color:#b91c1c}
+.section-title{margin-top:22px}.summary{padding:12px;border-radius:9px;background:#f8fafc;margin:10px 0}.small{font-size:12px}.checklist li{margin:5px 0}.footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
+@media(max-width:600px){header h1{font-size:20px}.card{padding:14px}button{width:100%;margin-right:0}}
+</style>
+</head>
+<body>
+<header><h1>AI Automatic Timetable Validator</h1><p>ระบบตรวจสอบไฟล์ output.csv สำหรับการแข่งขัน — รองรับกลุ่มเรียนร่วมและวิชาเฉพาะกลุ่ม</p></header>
+<main>
+<section class="card">
+<h2>1. เลือกไฟล์ Dataset และ Output</h2>
+<p class="muted">เลือก Dataset ทั้ง 7 ไฟล์ และไฟล์ output.csv ของทีม รวม 8 ไฟล์ โปรแกรมประมวลผลภายในเบราว์เซอร์ ไม่ส่งไฟล์ออกไปภายนอก</p>
+<div class="files" id="files"></div>
+<button id="go" disabled>ตรวจสอบผลลัพธ์</button><button id="clear" class="secondary">ล้างข้อมูล</button>
+<div class="status" id="status">กรุณาเลือกไฟล์ให้ครบ 8 ไฟล์</div>
+</section>
+<section class="card">
+<h2>2. หลักการตรวจสอบที่ระบบใช้</h2>
+<b>กลุ่มเรียนร่วม</b>
+<ul class="muted checklist">
+<li>สทส.1/1 (G02) และ สทส.1/2 (G03): วิชาที่ลงทะเบียนทั้งสองกลุ่มและมีชั่วโมงทฤษฎี/ปฏิบัติตรงกัน ถือเป็นวิชาเรียนร่วม จัดใน Output เพียงครั้งเดียว</li>
+<li>วิชาที่ลงทะเบียนเฉพาะ สทส.1/2 (G03) ถือเป็นวิชาเฉพาะกลุ่ม ไม่บังคับให้ G02 เรียน</li>
+<li>สทส.2/1 (G04) และ สทส.2/2 (G05): วิชาที่ลงทะเบียนตรงกันถือเป็นวิชาเรียนร่วม จัดใน Output เพียงครั้งเดียว</li>
+<li>วิชาเรียนร่วมจะกันเวลาของทั้งสองกลุ่มพร้อมกัน เพื่อป้องกันการจัดวิชาอื่นซ้อน</li>
+</ul>
+<b>Hard Constraints ที่ตรวจสอบได้</b>
+<ol class="muted">
+<li>ครูคนเดียวกันไม่สอนมากกว่า 1 กลุ่มในเวลาเดียวกัน</li><li>ห้องเดียวกันไม่ถูกใช้ซ้ำในเวลาเดียวกัน</li><li>กลุ่มเรียนไม่เรียนซ้ำในเวลาเดียวกัน (รวมกลุ่มเรียนร่วม)</li><li>จัดเฉพาะวิชาที่ลงทะเบียน</li><li>ใช้ครูที่ได้รับมอบหมายตาม teach.csv</li><li>จำนวนคาบครบตาม register.csv โดยวิชาเรียนรวมนับครั้งเดียว</li><li>ใช้เฉพาะวันและคาบที่อนุญาตใน timeslot.csv</li><li>เคารพข้อจำกัดเวลาครูที่กำหนด</li>
+</ol>
+<b>Special Constraints 4 ข้อ</b>
+<ol class="muted"><li>T05 ห้ามสอนวันศุกร์ตั้งแต่ 13.00 น. เป็นต้นไป</li><li>ห้ามใช้ห้อง R422 ตลอดภาคเรียน</li><li>แต่ละกลุ่มเรียนมีวิชาปฏิบัติ 1-4 ไม่เกิน 1 รายวิชาในวันจันทร์</li><li>TX06 ห้ามสอนวันพฤหัสบดีคาบ 1–2</li></ol>
+<div class="note">Hard Constraint เรื่องเวลาที่กลุ่มเรียนไม่สามารถเรียนได้ และความจุห้อง จะขึ้นสถานะ “ตรวจไม่ได้” เพราะ Dataset ปัจจุบันไม่มีข้อมูลเวลาห้ามเรียนรายกลุ่มและความจุห้อง/จำนวนนักเรียน จึงไม่นำมานับเป็นข้อผ่านหรือไม่ผ่าน</div>
+</section>
+<section class="card hidden" id="report">
+<h2>3. รายงานผลตรวจสอบ</h2><div id="headline"></div><div class="stats" id="stats"></div><div id="datasetInfo" class="summary small"></div>
+<h2 class="section-title">ผลตรวจรายเงื่อนไข</h2><div class="scroll"><table><thead><tr><th>#</th><th>เงื่อนไข</th><th>ผล</th><th>รายละเอียด</th></tr></thead><tbody id="checks"></tbody></table></div>
+<h2 class="section-title">รายละเอียดข้อผิดพลาด</h2><div id="errors"></div>
+<button id="download">ดาวน์โหลดรายงาน CSV</button><button id="downloadIssues" class="secondary">ดาวน์โหลดรายการข้อผิดพลาด CSV</button>
+</section>
+<div class="footer">AI Automatic Timetable Validator · Standalone HTML · ใช้งานได้โดยไม่ต้องติดตั้งโปรแกรม</div>
+</main>
+<script>
+"use strict";
+const FILES=[
+ ['register','register.csv'],['room','room.csv'],['student_group','student_group.csv'],
+ ['subject','subject.csv'],['teach','teach.csv'],['teacher','teacher.csv'],
+ ['timeslot','timeslot.csv'],['output','output.csv']
+];
+const data={};let lastChecks=[],lastIssues=[];
+const $=id=>document.getElementById(id);
+const root=$('files'),go=$('go'),status=$('status'),report=$('report');
+FILES.forEach(([key,name])=>{const wrap=document.createElement('div');wrap.className='f';const label=document.createElement('b');label.textContent=name;const input=document.createElement('input');input.type='file';input.accept='.csv,text/csv';input.dataset.key=key;wrap.append(label,input);root.append(wrap)});
+root.addEventListener('change',async e=>{
+ if(e.target.type!=='file'||!e.target.files[0])return;
+ try{data[e.target.dataset.key]=await e.target.files[0].text();e.target.parentElement.style.borderColor='#16a34a';}
+ catch(err){delete data[e.target.dataset.key];status.textContent='อ่านไฟล์ไม่สำเร็จ: '+err.message;}
+ const missing=FILES.filter(([k])=>!data[k]).map(x=>x[1]);go.disabled=missing.length>0;
+ status.textContent=missing.length?'ยังขาด '+missing.join(', '):'เลือกไฟล์ครบแล้ว พร้อมตรวจสอบ';
+});
+function parseCSV(text){
+ text=String(text??'').replace(/^\uFEFF/,'');
+ const rows=[];let row=[],field='',quoted=false;
+ for(let i=0;i<text.length;i++){
+  const c=text[i];
+  if(quoted){if(c==='"'&&text[i+1]==='"'){field+='"';i++;}else if(c==='"')quoted=false;else field+=c;}
+  else if(c==='"')quoted=true;
+  else if(c===','){row.push(field);field='';}
+  else if(c==='\n'){row.push(field);if(row.some(v=>v.trim()!==''))rows.push(row);row=[];field='';}
+  else if(c!=='\r')field+=c;
+ }
+ row.push(field);if(row.some(v=>v.trim()!==''))rows.push(row);
+ if(!rows.length)return {headers:[],rows:[]};
+ const headers=rows.shift().map(x=>x.trim());
+ return {headers,rows:rows.map((values,i)=>{const obj={_row:i+2};headers.forEach((h,j)=>obj[h]=(values[j]??'').trim());return obj;})};
+}
+const norm=v=>String(v??'').trim(),upper=v=>norm(v).toUpperCase();
+const key=(...parts)=>parts.map(norm).join('¦');
+function periodNumber(v){let x=upper(v);if(/^P\d+$/.test(x))return String(Number(x.slice(1)));if(/^\d+$/.test(x))return String(Number(x));return x;}
+function escapeHTML(v){return String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function validate(){
+ const d={};try{FILES.forEach(([k])=>d[k]=parseCSV(data[k]));}catch(e){status.textContent='อ่าน CSV ไม่สำเร็จ: '+e.message;return;}
+ const checks=[],issues=[];
+ const add=(name,state,detail)=>checks.push({name,state,detail});
+ const issue=(code,message,row='')=>issues.push({code,message,row});
+ const required={
+  register:['group_id','subject_id','theory_hours','practice_hours'],
+  room:['room_id','room_type'],student_group:['group_id','group_name'],
+  subject:['subject_id'],teach:['teacher_id','subject_id'],teacher:['teacher_id'],
+  timeslot:['day','period','start_time','teaching_allowed'],
+  output:['group_id','day','period','subject_id','teacher_id','room_id']
+ };
+ let schemaOK=true;
+ Object.entries(required).forEach(([file,cols])=>{const missing=cols.filter(c=>!d[file].headers.includes(c));if(missing.length){schemaOK=false;issue('DATASET_SCHEMA',file+'.csv ขาดคอลัมน์: '+missing.join(', '));}});
+ const expectedHeader=required.output;
+ const outputHeaderOK=JSON.stringify(d.output.headers)===JSON.stringify(expectedHeader);
+ add('รูปแบบ Output 6 คอลัมน์',outputHeaderOK?'pass':'fail',outputHeaderOK?'ถูกต้องตามลำดับที่กำหนด':`ต้องเป็น ${expectedHeader.join(', ')}`);
+ if(!outputHeaderOK)issue('OUTPUT_FORMAT','หัวคอลัมน์ Output ไม่ตรงตามรูปแบบที่กำหนด');
+ add('โครงสร้าง Dataset ทั้ง 7 ไฟล์',schemaOK?'pass':'fail',schemaOK?'คอลัมน์ที่จำเป็นครบ':'พบคอลัมน์ที่ขาด ดูรายละเอียดข้อผิดพลาด');
+ if(!schemaOK){renderReport(checks,issues,d);return;}
+ const uniqueSet=(rows,col,file)=>{const seen=new Set();let ok=true;rows.forEach(r=>{const v=norm(r[col]);if(!v){ok=false;issue('EMPTY_ID',file+'.csv มี '+col+' ว่าง แถว '+r._row,r._row);}else if(seen.has(v)){ok=false;issue('DUPLICATE_ID',file+'.csv มี '+col+' ซ้ำ: '+v,r._row);}seen.add(v);});return {set:seen,ok};};
+ const groupsInfo=uniqueSet(d.student_group.rows,'group_id','student_group');
+ const roomsInfo=uniqueSet(d.room.rows,'room_id','room');
+ const teachersInfo=uniqueSet(d.teacher.rows,'teacher_id','teacher');
+ const subjectsInfo=uniqueSet(d.subject.rows,'subject_id','subject');
+ const groups=groupsInfo.set,rooms=roomsInfo.set,teachers=teachersInfo.set,subjects=subjectsInfo.set;
+ const groupName=new Map(d.student_group.rows.map(r=>[r.group_id,norm(r.group_name)]));
+ const findGroup=name=>d.student_group.rows.find(r=>norm(r.group_name)===name);
+ // คู่กลุ่มเรียนร่วมที่ยืนยันจาก Dataset
+ const pairSpecs=[['สทส.1/1','สทส.1/2'],['สทส.2/1','สทส.2/2']];
+ const pairs=[];
+ pairSpecs.forEach(([aName,bName])=>{const a=findGroup(aName),b=findGroup(bName);if(a&&b)pairs.push({a:a.group_id,b:b.group_id,label:aName+' + '+bName});else issue('SHARED_GROUP_NOT_FOUND','ไม่พบชื่อกลุ่มเรียนร่วม '+aName+' หรือ '+bName);});
+ const pairByGroup=new Map();pairs.forEach(p=>{pairByGroup.set(p.a,p);pairByGroup.set(p.b,p);});
+ const regMap=new Map(),regRowsOK={ok:true};
+ d.register.rows.forEach(r=>{
+  const z=key(r.group_id,r.subject_id),th=Number(r.theory_hours),ph=Number(r.practice_hours);
+  if(!groups.has(r.group_id))issue('REGISTER_UNKNOWN_GROUP','register.csv อ้างถึงกลุ่มที่ไม่มีใน student_group.csv: '+r.group_id,r._row);
+  if(!subjects.has(r.subject_id))issue('REGISTER_UNKNOWN_SUBJECT','register.csv อ้างถึงวิชาที่ไม่มีใน subject.csv: '+r.subject_id,r._row);
+  if(regMap.has(z)){regRowsOK.ok=false;issue('DUPLICATE_REGISTER','ลงทะเบียนกลุ่ม/วิชาซ้ำ: '+r.group_id+' / '+r.subject_id,r._row);}
+  if(!Number.isFinite(th)||!Number.isFinite(ph)||th<0||ph<0){regRowsOK.ok=false;issue('INVALID_HOURS','ชั่วโมงทฤษฎี/ปฏิบัติไม่ถูกต้อง',r._row);}
+  regMap.set(z,{group:r.group_id,subject:r.subject_id,theory:th,practice:ph,total:th+ph,row:r._row});
+ });
+ const getPairForSubject=(gid,sid)=>{
+  const p=pairByGroup.get(gid);if(!p)return null;
+  const a=regMap.get(key(p.a,sid)),b=regMap.get(key(p.b,sid));
+  return a&&b&&a.theory===b.theory&&a.practice===b.practice?p:null;
+ };
+ const scheduleKey=(gid,sid)=>{const p=getPairForSubject(gid,sid);return p?key('SHARED',p.a,p.b,sid):key(gid,sid);};
+ const expected=new Map();
+ regMap.forEach(r=>{
+  const p=getPairForSubject(r.group,r.subject),k=p?key('SHARED',p.a,p.b,r.subject):key(r.group,r.subject);
+  if(!expected.has(k))expected.set(k,{hours:r.total,label:p?p.label+' / '+r.subject:r.group+' / '+r.subject,pair:p,group:r.group,subject:r.subject});
+ });
+ const teachPairs=new Set(),teachOK={ok:true};
+ d.teach.rows.forEach(r=>{const k=key(r.teacher_id,r.subject_id);if(teachPairs.has(k)){teachOK.ok=false;issue('DUPLICATE_TEACH','teach.csv มีรายการครู/วิชาซ้ำ '+r.teacher_id+' / '+r.subject_id,r._row);}teachPairs.add(k);});
+ const slotMap=new Map(),slotOK={ok:true};
+ d.timeslot.rows.forEach(r=>{
+  const k=key(upper(r.day),periodNumber(r.period));
+  if(slotMap.has(k)){slotOK.ok=false;issue('DUPLICATE_TIMESLOT','timeslot.csv มีวัน/คาบซ้ำ '+r.day+' '+r.period,r._row);}
+  slotMap.set(k,r);
+ });
+ // Validate reference integrity inside the datasets
+ const datasetRefOK=groupsInfo.ok&&roomsInfo.ok&&teachersInfo.ok&&subjectsInfo.ok&&regRowsOK.ok&&teachOK.ok&&slotOK.ok;
+ add('รหัสอ้างอิงและความถูกต้องภายใน Dataset',datasetRefOK?'pass':'fail',datasetRefOK?'ไม่พบรหัสซ้ำ/ข้อมูลอ้างอิงผิด':'พบข้อมูลซ้ำหรือรหัสอ้างอิงผิดใน Dataset');
+ const out=d.output.rows,counts=new Map(),groupBusy=new Set(),teacherBusy=new Set(),roomBusy=new Set(),seenRows=new Set();
+ let refOK=true,registrationOK=true,teacherAssignmentOK=true,timeOK=true,groupCollision=false,teacherCollision=false,roomCollision=false,duplicateOutput=false;
+ let special1=false,special2=false,special3=false,special4=false;
+ const mondayPractice=new Map();
+ // Soft-constraint metrics: schedule occupancy by group/teacher and room changes
+ const groupDay=new Map(),teacherDay=new Map(),teacherLoads=new Map();
+ const ensureDay=(root,id,day)=>{if(!root.has(id))root.set(id,new Map());const days=root.get(id);if(!days.has(day))days.set(day,new Map());return days.get(day);};
+ const addPeriod=(root,id,day,period,value)=>ensureDay(root,id,day).set(Number(period),value);
+ out.forEach(r=>{
+  const day=upper(r.day),period=periodNumber(r.period),slot=slotMap.get(key(day,period)),row=r._row;
+  const mandatory=['group_id','day','period','subject_id','teacher_id','room_id'];
+  if(mandatory.some(c=>!norm(r[c]))){refOK=false;issue('EMPTY_OUTPUT_FIELD','Output มีช่องว่างในแถว '+row,row);return;}
+  const rawKey=key(r.group_id,day,period,r.subject_id,r.teacher_id,r.room_id);
+  if(seenRows.has(rawKey)){duplicateOutput=true;issue('DUPLICATE_OUTPUT','พบรายการ Output ซ้ำทุกคอลัมน์',row);}seenRows.add(rawKey);
+  if(!groups.has(r.group_id)){refOK=false;issue('UNKNOWN_GROUP','ไม่พบ group_id '+r.group_id,row);}
+  if(!rooms.has(r.room_id)){refOK=false;issue('UNKNOWN_ROOM','ไม่พบ room_id '+r.room_id,row);}
+  if(!subjects.has(r.subject_id)){refOK=false;issue('UNKNOWN_SUBJECT','ไม่พบ subject_id '+r.subject_id,row);}
+  if(!teachers.has(r.teacher_id)){refOK=false;issue('UNKNOWN_TEACHER','ไม่พบ teacher_id '+r.teacher_id,row);}
+  const pair=getPairForSubject(r.group_id,r.subject_id),expectedK=pair?key('SHARED',pair.a,pair.b,r.subject_id):key(r.group_id,r.subject_id);
+  if(!expected.has(expectedK)){registrationOK=false;issue('NOT_REGISTERED',r.group_id+' ไม่ได้ลงทะเบียนวิชา '+r.subject_id,row);}
+  else counts.set(expectedK,(counts.get(expectedK)||0)+1);
+  if(!teachPairs.has(key(r.teacher_id,r.subject_id))){teacherAssignmentOK=false;issue('TEACHER_NOT_ASSIGNED','ครู '+r.teacher_id+' ไม่ได้รับมอบหมายวิชา '+r.subject_id+' ใน teach.csv',row);}
+  if(!slot||String(slot.teaching_allowed).trim()!=='1'){timeOK=false;issue('INVALID_TIMESLOT','วัน/คาบไม่มีใน timeslot.csv หรือไม่อนุญาต: '+day+' คาบ '+period,row);}
+  const occupied=pair?[pair.a,pair.b]:[r.group_id];
+  occupied.forEach(gid=>{const k=key(gid,day,period);if(groupBusy.has(k)){groupCollision=true;issue('GROUP_COLLISION','กลุ่ม '+(groupName.get(gid)||gid)+' มีตารางซ้อน '+day+' คาบ '+period,row);}groupBusy.add(k);addPeriod(groupDay,gid,day,period,r);});
+  addPeriod(teacherDay,r.teacher_id,day,period,r);teacherLoads.set(r.teacher_id,(teacherLoads.get(r.teacher_id)||0)+1);
+  const tk=key(r.teacher_id,day,period);if(teacherBusy.has(tk)){teacherCollision=true;issue('TEACHER_COLLISION','ครู '+r.teacher_id+' มีตารางสอนซ้อน '+day+' คาบ '+period,row);}teacherBusy.add(tk);
+  const rk=key(r.room_id,day,period);if(roomBusy.has(rk)){roomCollision=true;issue('ROOM_COLLISION','ห้อง '+r.room_id+' ถูกใช้ซ้ำ '+day+' คาบ '+period,row);}roomBusy.add(rk);
+  if(r.teacher_id==='T05'&&day==='FRI'&&slot&&norm(slot.start_time)>='13:00'){special1=true;issue('SPECIAL_1','T05 ถูกจัดสอนวันศุกร์ตั้งแต่ 13.00 น. เป็นต้นไป',row);}
+  if(r.room_id==='R422'){special2=true;issue('SPECIAL_2','พบการใช้ห้อง R422 ซึ่งห้ามใช้ตลอดภาคเรียน',row);}
+  if(day==='MON'){
+   const reg=regMap.get(key(r.group_id,r.subject_id));
+   const isPractical=!!reg&&reg.theory===1&&reg.practice===4;
+   if(isPractical)occupied.forEach(gid=>{if(!mondayPractice.has(gid))mondayPractice.set(gid,new Set());mondayPractice.get(gid).add(r.subject_id);});
+  }
+  if(r.teacher_id==='TX06'&&day==='THU'&&['1','2'].includes(period)){special4=true;issue('SPECIAL_4','TX06 ถูกจัดสอนวันพฤหัสบดีคาบ 1–2',row);}
+ });
+ const missing=[],excess=[];
+ expected.forEach((item,k)=>{const got=counts.get(k)||0;if(got<item.hours)missing.push(`${item.label}: ต้อง ${item.hours} คาบ แต่จัด ${got} คาบ`);if(got>item.hours)excess.push(`${item.label}: ต้อง ${item.hours} คาบ แต่จัด ${got} คาบ (เกิน ${got-item.hours})`);});
+ missing.forEach(x=>issue('HOURS_MISSING',x));excess.forEach(x=>issue('HOURS_EXCESS',x));
+ let practiceViolation=false;
+ mondayPractice.forEach((set,gid)=>{if(set.size>1){practiceViolation=true;issue('SPECIAL_3',(groupName.get(gid)||gid)+' มีวิชาปฏิบัติ 1-4 มากกว่า 1 วิชาในวันจันทร์: '+[...set].join(', '));}});
+ const collisionOK=!groupCollision&&!teacherCollision&&!roomCollision;
+ add('Hard 1 ครูไม่สอนซ้ำเวลาเดียวกัน',!teacherCollision?'pass':'fail',teacherCollision?'พบครูสอนซ้อน':'ไม่พบครูสอนซ้อน');
+ add('Hard 2 ห้องไม่ถูกใช้ซ้ำเวลาเดียวกัน',!roomCollision?'pass':'fail',roomCollision?'พบห้องถูกใช้ซ้ำ':'ไม่พบห้องชนกัน');
+ add('Hard 3 กลุ่มเรียนไม่เรียนซ้ำเวลาเดียวกัน',!groupCollision?'pass':'fail',groupCollision?'พบกลุ่มเรียนชนกัน (ตรวจรวมกลุ่มเรียนร่วมแล้ว)':'ไม่พบกลุ่มเรียนชนกัน รวมกลุ่มเรียนร่วมแล้ว');
+ add('Hard 4 จัดเฉพาะวิชาที่ลงทะเบียน',registrationOK?'pass':'fail',registrationOK?'ไม่พบวิชาที่ไม่ได้ลงทะเบียน':'พบวิชาที่ไม่ได้ลงทะเบียน');
+ add('Hard 5 ใช้ครูตาม teach.csv',teacherAssignmentOK?'pass':'fail',teacherAssignmentOK?'ครูตรงตาม teach.csv':'พบครูที่ไม่ได้รับมอบหมายวิชานั้น');
+ add('Hard 6 ชั่วโมงเรียนครบและไม่เกิน',(!missing.length&&!excess.length)?'pass':'fail',(!missing.length&&!excess.length)?'ชั่วโมงครบทุกวิชา โดยวิชาเรียนรวมนับครั้งเดียว':[...missing,...excess].slice(0,12).join('; '));
+ add('Hard 7 วันและคาบอยู่ใน timeslot ที่อนุญาต',timeOK?'pass':'fail',timeOK?'วัน/คาบถูกต้องและอนุญาตให้สอน':'พบวัน/คาบที่ไม่ถูกต้องหรือไม่อนุญาต');
+ add('Hard 8 ข้อจำกัดเวลาครู',(!special1&&!special4)?'pass':'fail',(!special1&&!special4)?'ไม่พบการละเมิดข้อจำกัดเวลาครู':'พบการละเมิดข้อจำกัดเวลาครู');
+ add('Hard 9 เวลาที่กลุ่มเรียนไม่สามารถเรียนได้','na','ตรวจไม่ได้: Dataset ไม่มีข้อมูลเวลาห้ามเรียนรายกลุ่ม');
+ add('Hard 10 ความจุห้องเพียงพอ','na','ตรวจไม่ได้: Dataset ไม่มีข้อมูลความจุห้องและจำนวนนักเรียน');
+ add('Special 1 T05 ห้ามสอนศุกร์ตั้งแต่ 13.00 น.',!special1?'pass':'fail',special1?'พบการละเมิด':'ไม่พบการละเมิด');
+ add('Special 2 ห้ามใช้ห้อง R422',!special2?'pass':'fail',special2?'พบการใช้ห้อง R422':'ไม่พบการใช้ห้อง R422');
+ add('Special 3 วิชาปฏิบัติ 1-4 วันจันทร์ไม่เกิน 1 วิชาต่อกลุ่ม',!practiceViolation?'pass':'fail',practiceViolation?'พบกลุ่มที่มีวิชาปฏิบัติมากกว่า 1 วิชา':'ไม่พบการละเมิด');
+ add('Special 4 TX06 ห้ามสอนพฤหัสบดีคาบ 1–2',!special4?'pass':'fail',special4?'พบการละเมิด':'ไม่พบการละเมิด');
+ // Soft constraints 11–20 are optimization objectives, not hard pass/fail rules.
+ const days=['MON','TUE','WED','THU','FRI'];
+ const gapCount=(slots,day)=>{const ps=[...slots.keys()].sort((a,b)=>a-b);if(ps.length<2)return 0;let n=0;for(let p=ps[0]+1;p<ps[ps.length-1];p++){const ts=slotMap.get(key(day,String(p)));if(ts&&String(ts.teaching_allowed).trim()==='1'&&!slots.has(p))n++;}return n;};
+ const spanCount=(slots,day)=>{const ps=[...slots.keys()].sort((a,b)=>a-b);if(!ps.length)return 0;let n=0;for(let p=ps[0];p<=ps[ps.length-1];p++){const ts=slotMap.get(key(day,String(p)));if(ts&&String(ts.teaching_allowed).trim()==='1')n++;}return n;};
+ const dailyLoads=[];groupDay.forEach((byDay,gid)=>{const vals=days.map(day=>byDay.get(day)?.size||0);dailyLoads.push({gid,vals,spread:Math.max(...vals)-Math.min(...vals)});});
+ const distText=dailyLoads.map(x=>(groupName.get(x.gid)||x.gid)+': '+x.vals.join('/')+' คาบ (ต่างสูงสุด-ต่ำสุด '+x.spread+')').join('; ');
+ add('11 กระจายชั่วโมงเรียนของแต่ละกลุ่มเรียนให้เหมาะสมในแต่ละวัน','info',distText||'ไม่มีข้อมูลตารางเรียนให้ประเมิน');
+ let studentGaps=0,studentGapDetail=[];groupDay.forEach((byDay,gid)=>{let n=0;days.forEach(day=>{const v=gapCount(byDay.get(day)||new Map(),day);n+=v;});studentGaps+=n;studentGapDetail.push((groupName.get(gid)||gid)+': '+n+' คาบ');});
+ add('12 ลดจำนวนคาบว่างของนักเรียน','info','คาบว่างภายในช่วงคาบแรก–คาบสุดท้ายรวม '+studentGaps+' คาบ; '+studentGapDetail.join('; '));
+ let teacherGaps=0,teacherGapDetail=[];teacherDay.forEach((byDay,tid)=>{let n=0;days.forEach(day=>n+=gapCount(byDay.get(day)||new Map(),day));teacherGaps+=n;teacherGapDetail.push(tid+': '+n+' คาบ');});
+ add('13 ลดจำนวนคาบว่างระหว่างการสอนของครู','info','คาบว่างระหว่างคาบสอนรวม '+teacherGaps+' คาบ; '+teacherGapDetail.join('; '));
+ const loads=[...teacherLoads.entries()].map(([id,n])=>({id,n})).sort((a,b)=>a.n-b.n);
+ if(loads.length){const avg=loads.reduce((a,x)=>a+x.n,0)/loads.length;const variance=loads.reduce((a,x)=>a+(x.n-avg)**2,0)/loads.length;add('14 กระจายภาระงานสอนของครูให้สมดุล','info','ครูที่มีคาบสอน '+loads.length+' คน; ต่ำสุด '+loads[0].n+' คาบ ('+loads[0].id+'), สูงสุด '+loads[loads.length-1].n+' คาบ ('+loads[loads.length-1].id+'), ค่าเฉลี่ย '+avg.toFixed(1)+' คาบ, SD '+Math.sqrt(variance).toFixed(1));}else add('14 กระจายภาระงานสอนของครูให้สมดุล','na','ไม่มีคาบสอนให้ประเมิน');
+ add('15 หลีกเลี่ยงการจัดวิชาทฤษฎีต่อเนื่องกันเป็นเวลานาน','na','Output ไม่มีข้อมูลแยกประเภทคาบรายแถวว่าเป็นทฤษฎีหรือปฏิบัติ จึงยังตรวจช่วงทฤษฎีต่อเนื่องโดยตรงไม่ได้');
+ add('16 จัดวิชาปฏิบัติให้มีคาบเรียนต่อเนื่องตามความเหมาะสม','na','Output ไม่มีข้อมูลระบุว่าคาบใดของรายวิชาเป็นคาบปฏิบัติ จึงยังตรวจความต่อเนื่องของคาบปฏิบัติโดยตรงไม่ได้');
+ let roomChanges=0,roomChangeDetail=[];groupDay.forEach((byDay,gid)=>{let n=0;days.forEach(day=>{const slots=byDay.get(day)||new Map();const ps=[...slots.keys()].sort((a,b)=>a-b);for(let i=1;i<ps.length;i++){if(slots.get(ps[i-1]).room_id!==slots.get(ps[i]).room_id)n++;}});roomChanges+=n;roomChangeDetail.push((groupName.get(gid)||gid)+': '+n+' ครั้ง');});
+ add('17 ลดการเปลี่ยนห้องเรียนของกลุ่มเรียนในวันเดียวกัน','info','เปลี่ยนห้องระหว่างคาบสอนรวม '+roomChanges+' ครั้ง; '+roomChangeDetail.join('; '));
+ add('18 จัดวิชาที่ต้องใช้ห้องเฉพาะให้ตรงกับประเภทห้อง','na','Dataset มีประเภทห้อง แต่ไม่มีฟิลด์ระบุประเภทห้องที่รายวิชาต้องใช้ จึงยังตรวจการจับคู่ไม่ได้');
+ add('19 จัดวิชาที่มีความต่อเนื่องของเนื้อหาให้อยู่ในวันหรือช่วงเวลาที่เหมาะสม','na','Dataset ไม่มีข้อมูลลำดับ/ความต่อเนื่องของเนื้อหารายวิชาหรือวิชาที่ต้องเรียนต่อเนื่องกัน');
+ let totalSpan=0,spanDetails=[];groupDay.forEach((byDay,gid)=>{let n=0;days.forEach(day=>n+=spanCount(byDay.get(day)||new Map(),day));totalSpan+=n;spanDetails.push((groupName.get(gid)||gid)+': '+n+' คาบ-วัน');});
+ add('20 ลดช่วงเวลาระหว่างคาบแรกกับคาบสุดท้ายของแต่ละวัน','info','ผลรวมช่วงคาบแรก–คาบสุดท้ายของแต่ละกลุ่ม/วัน '+totalSpan+' คาบ-วัน; '+spanDetails.join('; '));
+ add('ไม่มีแถว Output ซ้ำกัน',!duplicateOutput?'pass':'fail',duplicateOutput?'พบแถวซ้ำ':'ไม่พบแถวซ้ำ');
+ add('กลุ่มเรียนร่วมถูกตีความจากการลงทะเบียน',pairs.length===2?'pass':'fail',pairs.map(p=>p.label+' ('+p.a+'/'+p.b+')').join('; ')||'ไม่พบคู่กลุ่มเรียนร่วม');
+ add('รหัสกลุ่ม/วิชา/ครู/ห้องใน Output มีอยู่จริง',refOK?'pass':'fail',refOK?'รหัสอ้างอิงถูกต้อง':'พบรหัสว่างหรือไม่มีใน Dataset');
+ renderReport(checks,issues,d);
+}
+function renderReport(checks,issues,d){
+ lastChecks=checks.slice();lastIssues=issues.slice();report.classList.remove('hidden');
+ const pass=checks.filter(x=>x.state==='pass').length,fail=checks.filter(x=>x.state==='fail').length,na=checks.filter(x=>x.state==='na').length,info=checks.filter(x=>x.state==='info').length;
+ $('headline').innerHTML=fail?'<span class="pill fail">พบเงื่อนไขไม่ผ่าน</span>':'<span class="pill pass">ผ่านทุกข้อที่ตรวจสอบได้</span>';
+ $('stats').innerHTML=[[d.output.rows.length,'แถว Output'],[pass,'ผ่าน'],[fail,'ไม่ผ่าน'],[na,'ตรวจไม่ได้'],[info,'ค่าประเมิน'],[issues.length,'รายการแจ้งเตือน']].map(x=>'<div class="stat"><strong>'+x[0]+'</strong><span>'+x[1]+'</span></div>').join('');
+ $('datasetInfo').textContent='จำนวนข้อมูลที่อ่านได้: register '+d.register.rows.length+' แถว · room '+d.room.rows.length+' แถว · student_group '+d.student_group.rows.length+' แถว · subject '+d.subject.rows.length+' แถว · teach '+d.teach.rows.length+' แถว · teacher '+d.teacher.rows.length+' แถว · timeslot '+d.timeslot.rows.length+' แถว';
+ $('checks').innerHTML=checks.map((x,i)=>`<tr><td>${i+1}</td><td>${escapeHTML(x.name)}</td><td><span class="pill ${x.state}">${x.state==='pass'?'ผ่าน':x.state==='fail'?'ไม่ผ่าน':x.state==='info'?'ค่าประเมิน':'ตรวจไม่ได้'}</span></td><td>${escapeHTML(x.detail)}</td></tr>`).join('');
+ $('errors').innerHTML=issues.length?'<div class="scroll"><table><thead><tr><th>รหัส</th><th>รายละเอียด</th><th>แถว Output/Dataset</th></tr></thead><tbody>'+issues.map(x=>`<tr><td>${escapeHTML(x.code)}</td><td>${escapeHTML(x.message)}</td><td>${escapeHTML(x.row||'—')}</td></tr>`).join('')+'</tbody></table></div>':'<p class="good">ไม่พบข้อผิดพลาดระดับรายการ</p>';
+ report.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function downloadCSV(filename,rows){
+ const csv=rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
+ const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'});
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+$('go').addEventListener('click',validate);
+$('clear').addEventListener('click',()=>{Object.keys(data).forEach(k=>delete data[k]);root.querySelectorAll('input').forEach(x=>{x.value='';x.parentElement.style.borderColor='';});go.disabled=true;status.textContent='กรุณาเลือกไฟล์ให้ครบ 8 ไฟล์';report.classList.add('hidden');lastChecks=[];lastIssues=[];});
+$('download').addEventListener('click',()=>downloadCSV('AI_Timetable_Validation_Report.csv',[['เงื่อนไข','ผล','รายละเอียด'],...lastChecks.map(x=>[x.name,x.state,x.detail]),...lastIssues.map(x=>[x.code,'issue',x.message+(x.row?' แถว '+x.row:'')])]));
+$('downloadIssues').addEventListener('click',()=>downloadCSV('AI_Timetable_Errors.csv',[['รหัส','รายละเอียด','แถว'],...lastIssues.map(x=>[x.code,x.message,x.row])]));
+
+</script>
+</body>
+</html>
